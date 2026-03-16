@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transfert P2P</title>
+
+<!-- Apple (iOS Safari) -->
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f0f0f'/%3E%3Ctext x='90' y='115' font-size='90' text-anchor='middle' font-family='system-ui'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Transfert P2P">
+
+<!-- Android / Samsung / Google Chrome -->
+<link rel="manifest" id="pwa-manifest">
+<meta name="theme-color" content="#0f0f0f">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- Microsoft Edge / Windows -->
+<meta name="msapplication-TileColor" content="#0f0f0f">
+<meta name="msapplication-config" content="none">
+
+<!-- Favicon universel -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f0f0f'/%3E%3Ctext x='32' y='46' font-size='36' text-anchor='middle' font-family='system-ui'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E">
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script>
+// Inject PWA manifest dynamically so it works sans serveur
+window.addEventListener('DOMContentLoaded', () => {
+  const iconSvg = (size, rx) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="${rx}" fill="%230f0f0f"/><text x="${size/2}" y="${size*0.72}" font-size="${size*0.55}" text-anchor="middle" font-family="system-ui">📡</text></svg>`)}`;
+  const manifest = {
+    name: "Transfert P2P",
+    short_name: "P2P",
+    description: "Transfert de fichiers direct entre appareils",
+    start_url: "./",
+    display: "standalone",
+    background_color: "#0f0f0f",
+    theme_color: "#0f0f0f",
+    icons: [
+      { src: iconSvg(192, 40), sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+      { src: iconSvg(512, 80), sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+    ]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+  document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+});
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500&family=DM+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --bg: #0f0f0f;
+  --surface: #1a1a1a;
+  --surface2: #242424;
+  --border: #2a2a2a;
+  --border2: #383838;
+  --text: #efefef;
+  --text2: #888;
+  --text3: #444;
+  --accent: #c8ff47;
+  --accent-dim: rgba(200,255,71,0.1);
+  --green: #4ade80;
+  --green-dim: rgba(74,222,128,0.1);
+  --amber: #fbbf24;
+  --red: #f87171;
+  --blue: #60a5fa;
+  --blue-dim: rgba(96,165,250,0.1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.app {
+  width: 100%;
+  max-width: 520px;
+}
+
+.header {
+  margin-bottom: 2rem;
+}
+
+.header h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+
+.header p {
+  font-size: 13px;
+  color: var(--text2);
+  margin-top: 4px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 10px;
+}
+
+/* Status badge */
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-idle { background: var(--text3); }
+.dot-connecting { background: var(--amber); animation: blink 1s infinite; }
+.dot-connected { background: var(--green); }
+.dot-error { background: var(--red); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* Code display */
+.code-display {
+  font-family: 'DM Mono', monospace;
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: 8px;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid rgba(200,255,71,0.2);
+  border-radius: 10px;
+  text-align: center;
+  padding: 16px;
+  margin: 12px 0;
+  cursor: pointer;
+  user-select: all;
+  transition: opacity .15s;
+}
+.code-display:hover { opacity: .85; }
+
+/* Input */
+.code-input {
+  font-family: 'DM Mono', monospace;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: 6px;
+  text-align: center;
+  text-transform: uppercase;
+  width: 100%;
+  padding: 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  color: var(--text);
+  outline: none;
+  margin: 10px 0;
+  transition: border-color .15s;
+}
+.code-input:focus {
+  border-color: rgba(200,255,71,0.4);
+}
+.code-input::placeholder {
+  color: var(--text3);
+  letter-spacing: 4px;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: 8px;
+  border: 1px solid var(--border2);
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s;
+  font-family: 'DM Sans', sans-serif;
+}
+.btn:hover { background: var(--surface2); border-color: var(--border2); }
+.btn:active { transform: scale(.97); }
+.btn-full { width: 100%; }
+.btn-accent {
+  background: var(--accent);
+  color: #0f0f0f;
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.btn-accent:hover { background: #d4ff5c; border-color: #d4ff5c; }
+.btn-sm { padding: 6px 14px; font-size: 12px; }
+.btn-green {
+  background: var(--green-dim);
+  border-color: rgba(74,222,128,0.3);
+  color: var(--green);
+}
+.btn-green:hover { background: rgba(74,222,128,0.18); }
+
+/* Drop zone */
+.drop-zone {
+  border: 1.5px dashed var(--border2);
+  border-radius: 10px;
+  padding: 2rem 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all .15s;
+}
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: rgba(200,255,71,0.4);
+  background: var(--accent-dim);
+}
+.drop-zone .icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+  opacity: .6;
+}
+.drop-zone p {
+  font-size: 13px;
+  color: var(--text2);
+}
+.drop-zone strong {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* File items */
+.file-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--surface2);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.file-ext {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: var(--blue-dim);
+  border: 1px solid rgba(96,165,250,0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'DM Mono', monospace;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--blue);
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.file-info { flex: 1; min-width: 0; }
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.file-meta { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+.progress-bar {
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width .2s;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--text3);
+  font-size: 12px;
+}
+.divider::before, .divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.hint {
+  font-size: 11px;
+  color: var(--text3);
+  text-align: center;
+  margin-top: 6px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--green-dim);
+  color: var(--green);
+  border: 1px solid rgba(74,222,128,0.25);
+}
+
+.hidden { display: none; }
+
+.empty-state {
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--text3);
+  font-size: 13px;
+}
+
+/* Mode selector */
+.mode-toggle {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+}
+.mode-btn {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s;
+  font-family: 'DM Sans', sans-serif;
+}
+.mode-btn.active {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border2);
+}
+
+.info-box {
+  background: var(--blue-dim);
+  border: 1px solid rgba(96,165,250,0.2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--blue);
+  line-height: 1.5;
+  margin-top: 8px;
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <h1>Transfert P2P</h1>
+    <p>Partage de fichiers direct entre appareils — aucun serveur, aucun stockage</p>
+  </div>
+
+  <!-- Mode toggle -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" onclick="switchMode('host')" id="btn-host">Créer une session</button>
+    <button class="mode-btn" onclick="switchMode('join')" id="btn-join">Rejoindre une session</button>
+  </div>
+
+  <!-- HOST PANEL -->
+  <div id="host-panel">
+    <div class="card">
+      <div class="section-head">
+        <div class="label">Connexion</div>
+        <div class="status-row">
+          <span class="dot dot-idle" id="host-dot"></span>
+          <span id="host-status-text">En attente</span>
+        </div>
+      </div>
+
+      <div id="host-init">
+        <button class="btn btn-accent btn-full" onclick="createSession()">Générer un code de session</button>
+      </div>
+
+      <div id="host-code" class="hidden">
+        <p style="font-size:12px;color:var(--text2);margin-bottom:4px">Partage ce code avec l'autre appareil :</p>
+        <div class="code-display" id="host-code-display" onclick="copySessionCode()">———</div>
+        <p class="hint">Clique pour copier · Les deux appareils peuvent envoyer des fichiers</p>
+      </div>
+    </div>
+
+    <div id="host-transfer" class="hidden">
+      <!-- Send -->
+      <div class="card">
+        <div class="section-head">
+          <div class="label">Envoyer des fichiers</div>
+        </div>
+        <div class="drop-zone" id="host-drop" onclick="document.getElementById('host-file-input').click()" ondragover="dOver(event)" ondragleave="dLeave(event)" ondrop="dDrop(event,'host')">
+          <div class="icon">↑</div>
+          <p>Glisse des fichiers ici ou <strong>clique pour choisir</strong></p>
+        </div>
+        <input type="file" id="host-file-input" multiple style="display:none" onchange="addFiles(this.files,'host')">
+        <div class="file-list" id="host-send-list"></div>
+        <button class="btn btn-accent btn-full hidden" id="host-send-btn" onclick="sendFiles('host')" style="margin-top:10px">Envoyer</button>
+      </div>
+
+      <!-- Receive -->
+      <div class="card">
+        <div class="section-head">
+          <div class="label">Fichiers reçus</div>
+          <span class="badge hidden" id="host-recv-badge">0</span>
+        </div>
+        <div id="host-recv-empty" class="empty-state">En attente de fichiers...</div>
+        <div class="file-list" id="host-recv-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JOIN PANEL -->
+  <div id="join-panel" class="hidden">
+    <div class="card">
+      <div class="section-head">
+        <div class="label">Connexion</div>
+        <div class="status-row">
+          <span class="dot dot-idle" id="join-dot"></span>
+          <span id="join-status-text">En attente</span>
+        </div>
+      </div>
+
+      <div id="join-init">
+        <p style="font-size:12px;color:var(--text2);margin-bottom:4px">Code de session (donné par l'autre appareil) :</p>
+        <input type="text" class="code-input" id="join-code-input" maxlength="6" placeholder="ABC123" oninput="this.value=this.value.toUpperCase()">
+        <button class="btn btn-accent btn-full" onclick="joinSession()">Rejoindre ↗</button>
+      </div>
+
+      <div id="join-connected" class="hidden">
+        <div class="info-box">Connecté avec le code <strong id="joined-code-display"></strong></div>
+      </div>
+    </div>
+
+    <div id="join-transfer" class="hidden">
+      <!-- Send -->
+      <div class="card">
+        <div class="section-head">
+          <div class="label">Envoyer des fichiers</div>
+        </div>
+        <div class="drop-zone" id="join-drop" onclick="document.getElementById('join-file-input').click()" ondragover="dOver(event)" ondragleave="dLeave(event)" ondrop="dDrop(event,'join')">
+          <div class="icon">↑</div>
+          <p>Glisse des fichiers ici ou <strong>clique pour choisir</strong></p>
+        </div>
+        <input type="file" id="join-file-input" multiple style="display:none" onchange="addFiles(this.files,'join')">
+        <div class="file-list" id="join-send-list"></div>
+        <button class="btn btn-accent btn-full hidden" id="join-send-btn" onclick="sendFiles('join')" style="margin-top:10px">Envoyer</button>
+      </div>
+
+      <!-- Receive -->
+      <div class="card">
+        <div class="section-head">
+          <div class="label">Fichiers reçus</div>
+          <span class="badge hidden" id="join-recv-badge">0</span>
+        </div>
+        <div id="join-recv-empty" class="empty-state">En attente de fichiers...</div>
+        <div class="file-list" id="join-recv-list"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────
+let myPeer = null;
+let conn = null;
+let currentMode = 'host';
+let pendingFiles = { host: [], join: [] };
+let recvBuffers = {};
+let recvMeta = {};
+let recvCounts = { host: 0, join: 0 };
+
+// ── Mode switch ────────────────────────────────────────
+function switchMode(mode) {
+  currentMode = mode;
+  document.getElementById('btn-host').classList.toggle('active', mode==='host');
+  document.getElementById('btn-join').classList.toggle('active', mode==='join');
+  document.getElementById('host-panel').classList.toggle('hidden', mode!=='host');
+  document.getElementById('join-panel').classList.toggle('hidden', mode!=='join');
+  if(myPeer) { myPeer.destroy(); myPeer=null; conn=null; }
+}
+
+// ── Helpers ────────────────────────────────────────────
+function randCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');
+}
+
+function setStatus(side, state, msg) {
+  document.getElementById(side+'-dot').className = 'dot dot-'+state;
+  document.getElementById(side+'-status-text').textContent = msg;
+}
+
+function fmtSize(b) {
+  if(b<1024) return b+'B';
+  if(b<1048576) return (b/1024).toFixed(1)+'KB';
+  return (b/1048576).toFixed(1)+'MB';
+}
+
+function fileExt(name) {
+  const p = name.split('.');
+  return p.length>1 ? p.pop().substring(0,4).toUpperCase() : 'FILE';
+}
+
+// ── Session: host ──────────────────────────────────────
+function createSession() {
+  const code = randCode();
+  setStatus('host','connecting','Initialisation...');
+
+  myPeer = new Peer(code, {
+    host: '0.peerjs.com',
+    port: 443,
+    secure: true,
+    path: '/'
+  });
+
+  myPeer.on('open', id => {
+    document.getElementById('host-code-display').textContent = id;
+    document.getElementById('host-init').classList.add('hidden');
+    document.getElementById('host-code').classList.remove('hidden');
+    setStatus('host','connecting','En attente de l\'autre appareil...');
+  });
+
+  myPeer.on('connection', c => {
+    conn = c;
+    setupConn('host');
+  });
+
+  myPeer.on('error', e => {
+    console.error(e);
+    if(e.type==='unavailable-id') {
+      myPeer.destroy();
+      createSession();
+    } else {
+      setStatus('host','error','Erreur: '+e.type);
+    }
+  });
+}
+
+function copySessionCode() {
+  const code = document.getElementById('host-code-display').textContent;
+  navigator.clipboard.writeText(code).then(()=>{
+    const el = document.getElementById('host-code-display');
+    const old = el.textContent;
+    el.textContent = 'Copié !';
+    setTimeout(()=>el.textContent=old, 1200);
+  });
+}
+
+// ── Session: join ──────────────────────────────────────
+function joinSession() {
+  const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+  if(code.length < 4) return;
+
+  setStatus('join','connecting','Connexion en cours...');
+
+  myPeer = new Peer(undefined, {
+    host: '0.peerjs.com',
+    port: 443,
+    secure: true,
+    path: '/'
+  });
+
+  myPeer.on('open', () => {
+    conn = myPeer.connect(code, { reliable: true });
+    conn.on('open', () => {
+      document.getElementById('join-init').classList.add('hidden');
+      document.getElementById('join-connected').classList.remove('hidden');
+      document.getElementById('joined-code-display').textContent = code;
+      document.getElementById('join-transfer').classList.remove('hidden');
+      setStatus('join','connected','Connecté');
+    });
+    conn.on('data', data => handleData(data,'join'));
+    conn.on('close', () => setStatus('join','error','Déconnecté'));
+    conn.on('error', e => setStatus('join','error','Erreur'));
+  });
+
+  myPeer.on('connection', c => {
+    conn = c;
+    setupConn('join');
+  });
+
+  myPeer.on('error', e => {
+    setStatus('join','error','Code introuvable ou expiré');
+  });
+}
+
+// ── Data channel setup (host side) ────────────────────
+function setupConn(side) {
+  conn.on('open', () => {
+    document.getElementById('host-transfer').classList.remove('hidden');
+    setStatus('host','connected','Connecté');
+  });
+  conn.on('data', data => handleData(data, side));
+  conn.on('close', () => setStatus(side,'error','Déconnecté'));
+}
+
+// ── File handling ──────────────────────────────────────
+function dOver(e){e.preventDefault();e.currentTarget.classList.add('drag-over')}
+function dLeave(e){e.currentTarget.classList.remove('drag-over')}
+function dDrop(e,side){e.preventDefault();e.currentTarget.classList.remove('drag-over');addFiles(e.dataTransfer.files,side)}
+
+function addFiles(files, side) {
+  for(const f of files) {
+    if(!pendingFiles[side].find(p=>p.name===f.name&&p.size===f.size))
+      pendingFiles[side].push(f);
+  }
+  renderSendList(side);
+}
+
+function removeFile(side, i) {
+  pendingFiles[side].splice(i,1);
+  renderSendList(side);
+}
+
+function renderSendList(side) {
+  const list = document.getElementById(side+'-send-list');
+  const btn = document.getElementById(side+'-send-btn');
+  list.innerHTML = pendingFiles[side].map((f,i)=>`
+    <div class="file-item">
+      <div class="file-ext">${fileExt(f.name)}</div>
+      <div class="file-info">
+        <div class="file-name">${f.name}</div>
+        <div class="file-meta">${fmtSize(f.size)}</div>
+      </div>
+      <button class="btn btn-sm" onclick="removeFile('${side}',${i})">✕</button>
+    </div>`).join('');
+  btn.classList.toggle('hidden', pendingFiles[side].length===0);
+}
+
+async function sendFiles(side) {
+  if(!conn || conn.open===false) { alert('Pas encore connecté'); return; }
+  const files = [...pendingFiles[side]];
+  pendingFiles[side] = [];
+  renderSendList(side);
+
+  for(const file of files) {
+    const id = Math.floor(Math.random()*0xFFFFFFFF);
+    // Send metadata
+    conn.send({type:'meta', id, name:file.name, size:file.size});
+
+    const CHUNK = 64*1024;
+    const buf = await file.arrayBuffer();
+    let sent = 0;
+
+    for(let off=0; off<buf.byteLength; off+=CHUNK) {
+      const slice = buf.slice(off, off+CHUNK);
+      conn.send({type:'chunk', id, data:slice});
+      sent += slice.byteLength;
+      // Small pause to avoid flooding
+      if(off % (512*1024) === 0) await new Promise(r=>setTimeout(r,10));
+    }
+    conn.send({type:'done', id});
+  }
+}
+
+// ── Receive ────────────────────────────────────────────
+function handleData(data, side) {
+  if(data.type === 'meta') {
+    recvMeta[data.id] = data;
+    recvBuffers[data.id] = [];
+    renderRecvItem(side, data.id, data.name, data.size, 0, null);
+
+  } else if(data.type === 'chunk') {
+    if(!recvBuffers[data.id]) return;
+    recvBuffers[data.id].push(data.data);
+    const meta = recvMeta[data.id];
+    const received = recvBuffers[data.id].reduce((a,b)=>a+b.byteLength,0);
+    const pct = Math.min(99, Math.round(received/meta.size*100));
+    renderRecvItem(side, data.id, meta.name, meta.size, pct, null);
+
+  } else if(data.type === 'done') {
+    const meta = recvMeta[data.id];
+    const blob = new Blob(recvBuffers[data.id]);
+    delete recvBuffers[data.id];
+    delete recvMeta[data.id];
+    recvCounts[side]++;
+    const badge = document.getElementById(side+'-recv-badge');
+    badge.textContent = recvCounts[side];
+    badge.classList.remove('hidden');
+    renderRecvItem(side, data.id, meta.name, meta.size, 100, blob);
+  }
+}
+
+function renderRecvItem(side, id, name, size, pct, blob) {
+  const listEl = document.getElementById(side+'-recv-list');
+  const emptyEl = document.getElementById(side+'-recv-empty');
+  emptyEl.style.display = 'none';
+
+  let item = document.getElementById('recv-'+id);
+  if(!item) {
+    item = document.createElement('div');
+    item.id = 'recv-'+id;
+    item.className = 'file-item';
+    item.style.flexDirection = 'column';
+    item.style.alignItems = 'stretch';
+    listEl.appendChild(item);
+  }
+
+  item.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="file-ext">${fileExt(name)}</div>
+      <div class="file-info">
+        <div class="file-name">${name}</div>
+        <div class="file-meta">${fmtSize(size)} · ${pct}%</div>
+      </div>
+      ${blob ? `<a href="${URL.createObjectURL(blob)}" download="${name}" class="btn btn-green btn-sm" style="text-decoration:none;flex-shrink:0;white-space:nowrap">↓ Sauvegarder</a>` : ''}
+    </div>
+    <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>`;
+}
+</script>
+</body>
+</html>
